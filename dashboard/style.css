@@ -62,6 +62,20 @@ input[type=checkbox],input[type=radio]{width:auto}textarea{min-height:90px}
 .lbl{font-size:13px;color:var(--muted)}
 .cover{height:150px;border-radius:20px;background:var(--green);overflow:hidden}.cover img{width:100%;height:100%;object-fit:cover}
 .logo-sm{width:84px;height:84px;border-radius:22px;background:#fff;border:4px solid #fff;overflow:hidden;display:grid;place-items:center;margin-top:-42px;margin-inline-start:20px;position:relative}.logo-sm img{width:100%;height:100%;object-fit:contain}
+
+.pimgs{display:grid;gap:6px;grid-template-columns:1fr 1fr}.pimgs:empty{display:none}.pimgs.n1{grid-template-columns:1fr}
+.pimgs a,.pimgs>img{display:block;border-radius:14px;overflow:hidden;background:var(--green)}
+.pimgs img{width:100%;height:100%;max-height:340px;object-fit:cover;display:block;border-radius:14px}.pimgs.n1 img{max-height:460px}
+.pinfo{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
+.chatw{display:flex;gap:16px;align-items:stretch;min-height:60vh}.cvlist{width:320px;flex:none;padding:8px;display:flex;flex-direction:column;gap:2px;max-height:75vh;overflow:auto}
+.cvp{flex:1;min-width:0}
+.cvi{display:flex;gap:10px;align-items:center;padding:10px;border-radius:14px;text-decoration:none;color:var(--ink)}.cvi.on,.cvi:hover{background:var(--green)}
+.cvl{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ub{background:var(--orange);color:#fff;border-radius:999px;font-size:12px;padding:0 8px}
+.cvm{flex:1;min-height:300px;max-height:56vh;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:6px}
+.msg{max-width:78%;padding:8px 14px;border-radius:16px;font-size:15px}.msg small{display:block;font-size:11px;opacity:.7}
+.msg.me{align-self:flex-start;background:var(--teal);color:#fff}.msg.th{align-self:flex-end;background:var(--green);color:var(--ink)}
+body.hc .msg.me{background:#ffe600;color:#000}body.hc .msg.th{background:#222;color:#fff}
+@media(max-width:900px){.chatw{flex-direction:column}.cvlist{width:auto;max-height:200px}}
 @media(max-width:900px){
  .side{position:fixed;inset-block:0;inset-inline-start:0;z-index:40;transform:translateX(100%);transition:transform .2s}
  .side.open{transform:none}.menu{display:inline-block}

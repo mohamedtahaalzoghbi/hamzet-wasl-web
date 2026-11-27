@@ -449,11 +449,15 @@ function requestPage(id) {
 }
 
 /* ---------- social ---------- */
+function mediaGrid(ms) {
+  ms = ms || []; if (!ms.length) return '';
+  return '<div class="pimgs n' + Math.min(ms.length, 4) + '">' + ms.map(function (m) { return '<a href="' + esc(media(m.url)) + '" target="_blank" rel="noopener noreferrer"><img src="' + esc(media(m.url)) + '" alt="' + esc(m.altText || 'صورة مرفقة بالبوست') + '" loading="lazy"></a>'; }).join('') + '</div>';
+}
 var RX = { like: '👍 إعجاب', support: '💛 دعم', thanks: '🙏 شكرًا' };
 var feedFl = { c: '', following: false };
 function postCard(p, full) {
   return '<div class="card col" style="gap:8px"><div style="display:flex;gap:10px;align-items:center"><div class="av" style="width:38px;height:38px">' + esc((p.authorName || 'م').slice(0, 1)) + '</div><div style="flex:1"><a href="#/user/' + p.authorId + '"><b>' + esc(p.authorName) + '</b></a> ' + tag('tn', ROLE_AR[p.authorRole] || '') + '<br><small style="color:var(--muted)">' + esc(p.communityName) + ' · ' + dt(p.createdAt) + '</small></div></div>' +
-    '<div style="white-space:pre-wrap;font-size:16px">' + esc(p.body) + '</div>' +
+    '<div style="white-space:pre-wrap;font-size:16px">' + esc(p.body) + '</div>' + mediaGrid(p.media) +
     '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' + Object.keys(RX).map(function (k) { return '<button class="btn s ' + (p.myReaction === k ? '' : 'g') + '" onclick="A.react(\'' + p.postId + '\',\'' + k + '\',' + (p.myReaction === k) + ',' + (full ? 1 : 0) + ')">' + RX[k] + '</button>'; }).join('') + '<small style="color:var(--muted)">' + p.reactionsCount + ' تفاعل</small>' + (full ? '' : '<a class="btn s g" href="#/post/' + p.postId + '">💬 ' + p.commentsCount + ' تعليق</a>') + '<button class="btn s g" onclick="A.reportPost(\'' + p.postId + '\')">إبلاغ</button>' + (p.authorId === auth.userId ? '<button class="btn s g" onclick="A.delPost(\'' + p.postId + '\')">حذف</button>' : '') + '</div></div>';
 }
 A.react = function (id, k, on, full) { api('/social/posts/' + id + '/reaction', on ? { method: 'DELETE' } : { method: 'PUT', body: { type: k } }).then(function () { full ? postPage(id) : feedPage(); }).catch(fail); };
@@ -464,11 +468,24 @@ function feedPage() {
   layout('feed', 'التايم لاين', 'أخبار ومشاركات المجتمع');
   Promise.all([api('/social/communities'), api('/social/posts?pageSize=30' + (feedFl.c ? '&communityId=' + feedFl.c : '') + (feedFl.following ? '&following=true' : ''))]).then(function (r) {
     var cs = r[0] || [], l = items(r[1]), joined = cs.filter(function (c) { return c.joined; });
-    var comp = auth.role === 'admin' ? '' : (joined.length ? '<div class="card col"><textarea id="pf_t" rows="3" placeholder="شارك حاجة مع المجتمع…"></textarea><div style="display:flex;gap:8px"><select id="pf_c" style="flex:1">' + joined.map(function (c) { return '<option value="' + c.communityId + '">' + esc(c.name) + '</option>'; }).join('') + '</select><button class="btn" id="pf_go">نشر</button></div></div>' : '<div class="note i">انضم لمجتمع من صفحة "المجتمعات" عشان تقدر تنشر.</div>');
+    var comp = auth.role === 'admin' ? '' : (joined.length ? '<div class="card col"><textarea id="pf_t" rows="3" placeholder="شارك حاجة مع المجتمع…"></textarea><div style="display:flex;gap:8px"><select id="pf_c" style="flex:1">' + joined.map(function (c) { return '<option value="' + c.communityId + '">' + esc(c.name) + '</option>'; }).join('') + '</select><button class="btn" id="pf_go">نشر</button></div><div class="col" style="gap:6px"><label class="fld">صور (اختياري، لحد 4، PNG أو JPG)<input id="pf_img" type="file" accept="image/png,image/jpeg" multiple></label><input id="pf_alt" placeholder="وصف قصير للصورة (مطلوب لو أضفت صورة)"><div id="pf_prev" class="pimgs n4"></div></div></div>' : '<div class="note i">انضم لمجتمع من صفحة "المجتمعات" عشان تقدر تنشر.</div>');
     var tabs = '<div class="tabs"><span class="' + (!feedFl.c && !feedFl.following ? 'on' : '') + '" data-k="all">الكل</span><span class="' + (feedFl.following ? 'on' : '') + '" data-k="fol">المتابَعين</span>' + cs.map(function (c) { return '<span class="' + (feedFl.c === c.communityId ? 'on' : '') + '" data-k="' + c.communityId + '">' + esc(c.name) + '</span>'; }).join('') + '</div>';
     body(tabs + comp + (l.length ? l.map(function (p) { return postCard(p, false); }).join('') : empty('مفيش بوستات لسه.')));
     document.querySelectorAll('.tabs span').forEach(function (e) { e.onclick = function () { var k = e.getAttribute('data-k'); feedFl.following = k === 'fol'; feedFl.c = (k === 'all' || k === 'fol') ? '' : k; feedPage(); }; });
-    if ($('pf_go')) $('pf_go').onclick = function () { act($('pf_go'), function () { return api('/social/posts', { method: 'POST', body: { communityId: val('pf_c'), body: val('pf_t') } }); }, 'تم النشر').then(feedPage, function () { }); };
+    if ($('pf_img')) $('pf_img').onchange = function () {
+      var fs = Array.prototype.slice.call($('pf_img').files, 0, 4); $('pf_prev').innerHTML = '';
+      fs.forEach(function (f) { var im = document.createElement('img'); im.alt = 'معاينة'; im.src = URL.createObjectURL(f); $('pf_prev').appendChild(im); });
+    };
+    if ($('pf_go')) $('pf_go').onclick = function () {
+      var fs = $('pf_img') ? Array.prototype.slice.call($('pf_img').files, 0, 4) : [];
+      if (fs.length && !val('pf_alt')) { toast('اكتب وصف قصير للصورة الأول', true); return; }
+      act($('pf_go'), function () {
+        return api('/social/posts', { method: 'POST', body: { communityId: val('pf_c'), body: val('pf_t') } }).then(function (np) {
+          var pid = np && (np.postId || (np.post && np.post.postId));
+          return fs.reduce(function (pr, f) { return pr.then(function () { var fd = new FormData(); fd.append('file', f); fd.append('altText', val('pf_alt')); return api('/social/posts/' + pid + '/media', { method: 'POST', form: fd }); }); }, Promise.resolve());
+        });
+      }, 'تم النشر').then(feedPage, function () { });
+    };
   }).catch(errBox);
 }
 function postPage(id) {
@@ -481,25 +498,86 @@ function postPage(id) {
 function communitiesPage() {
   layout('communities', 'المجتمعات', 'انضم لمجتمعات تهمك');
   api('/social/communities').then(function (cs) {
-    body(cs.length ? cs.map(function (c) { return '<div class="card col" style="gap:6px"><div style="display:flex;gap:8px;align-items:center"><h3 style="flex:1;margin:0">' + esc(c.name) + '</h3><button class="btn s ' + (c.joined ? 'g' : '') + '" onclick="A.joinC(\'' + c.communityId + '\',' + c.joined + ')">' + (c.joined ? 'مغادرة' : 'انضمام') + '</button></div><div>' + esc(c.description) + '</div><small style="color:var(--muted)">' + c.membersCount + ' عضو · ' + c.postsCount + ' بوست</small><details><summary>قواعد المجتمع</summary><div style="white-space:pre-wrap">' + esc(c.rules) + '</div></details></div>'; }).join('') : empty('لسه مفيش مجتمعات.'));
+    body(cs.length ? cs.map(function (c) { return '<div class="card col" style="gap:6px"><div style="display:flex;gap:8px;align-items:center"><h3 style="flex:1;margin:0">' + esc(c.name) + (c.audienceRole ? ' ' + tag('tb', 'لـ' + (ROLE_AR[c.audienceRole] || '') + ' فقط') : '') + '</h3><button class="btn s ' + (c.joined ? 'g' : '') + '" onclick="A.joinC(\'' + c.communityId + '\',' + c.joined + ')">' + (c.joined ? 'مغادرة' : 'انضمام') + '</button></div><div>' + esc(c.description) + '</div><small style="color:var(--muted)">' + c.membersCount + ' عضو · ' + c.postsCount + ' بوست</small><details><summary>قواعد المجتمع</summary><div style="white-space:pre-wrap">' + esc(c.rules) + '</div></details></div>'; }).join('') : empty('لسه مفيش مجتمعات.'));
   }).catch(errBox);
 }
 A.joinC = function (id, joined) { api('/social/communities/' + id + '/join', { method: joined ? 'DELETE' : 'POST' }).then(function () { toast(joined ? 'تمت المغادرة' : 'تم الانضمام'); communitiesPage(); }).catch(fail); };
+var NEED_AR = { visual: 'إعاقة بصرية', motor: 'إعاقة حركية', hearing: 'إعاقة سمعية' };
+function profileExtra(u) {
+  var rows = [];
+  if (u.city) rows.push(['المدينة', esc(u.city)]);
+  if (u.memberSince) rows.push(['عضو من', d(u.memberSince)]);
+  if (u.needType) rows.push(['نوع الاحتياج', esc(NEED_AR[u.needType] || u.needType)]);
+  var v = u.volunteer; if (v) {
+    if (v.governorate) rows.push(['المحافظة', esc(v.governorate)]);
+    if (v.serviceArea) rows.push(['منطقة الخدمة', esc(v.serviceArea)]);
+    if (v.weeklyHours) rows.push(['ساعات أسبوعيًا', esc(v.weeklyHours)]);
+    if (v.verificationStatus) rows.push(['التحقق', st(v.verificationStatus)]);
+  }
+  var o = u.organization; if (o) {
+    if (o.organizationType) rows.push(['نوع الجهة', esc(ROLE_AR[o.organizationType] || o.organizationType)]);
+    if (o.field) rows.push(['المجال', esc(o.field)]);
+    if (o.governorate || o.city) rows.push(['المكان', esc([o.governorate, o.city].filter(Boolean).join('، '))]);
+    if (o.website) rows.push(['الموقع', '<a dir="ltr" href="' + esc(o.website) + '" target="_blank" rel="noopener noreferrer">' + esc(o.website) + '</a>']);
+  }
+  var chips = '';
+  if (v && (v.skills || []).length) chips += '<div><div class="lbl">المهارات</div><div class="chips">' + v.skills.map(function (x) { return '<span class="tag tg">' + esc(x.name || x.skillName || x) + '</span>'; }).join('') + '</div></div>';
+  if (v && (v.interests || []).length) chips += '<div><div class="lbl">الاهتمامات</div><div class="chips">' + v.interests.map(function (x) { return '<span class="tag tb">' + esc(x.name || x.interestName || x) + '</span>'; }).join('') + '</div></div>';
+  var about = u.bio || (v && v.introduction) || (o && o.description) || '';
+  return (about ? '<div class="card col" style="gap:6px"><h3 style="margin:0">نبذة</h3><div style="white-space:pre-wrap">' + esc(about) + '</div></div>' : '') +
+    (rows.length || chips ? '<div class="card col" style="gap:10px"><h3 style="margin:0">بيانات الملف</h3>' + (rows.length ? '<div class="pinfo">' + rows.map(function (r) { return '<div><span class="lbl">' + r[0] + '</span><br><b>' + r[1] + '</b></div>'; }).join('') + '</div>' : '') + chips + '</div>' : '');
+}
 function userPage(id) {
   layout('feed', 'الملف العام', '');
   Promise.all([api('/social/users/' + id), api('/social/posts?authorId=' + id + '&pageSize=30')]).then(function (r) {
     var u = r[0], l = items(r[1]);
-    body('<a href="#/feed">← رجوع</a><div class="card" style="display:flex;gap:14px;align-items:center;flex-wrap:wrap"><div class="av" style="width:56px;height:56px;font-size:22px">' + esc(u.displayName.slice(0, 1)) + '</div><div style="flex:1"><div style="font-size:20px;font-weight:800">' + esc(u.displayName) + '</div>' + tag('tn', ROLE_AR[u.role] || '') + '<br><small style="color:var(--muted)">' + u.followersCount + ' متابِع · ' + u.followingCount + ' بيتابع · ' + u.postsCount + ' بوست</small></div>' + (u.isMe ? '' : '<button class="btn ' + (u.isFollowing ? 'g' : '') + '" id="fo">' + (u.isFollowing ? 'إلغاء المتابعة' : 'متابعة') + '</button>') + '</div>' + (l.length ? l.map(function (p) { return postCard(p, false); }).join('') : empty('مفيش بوستات.')));
+    var cover = (u.organization && u.organization.logoUrl) || u.avatarUrl;
+    var av = cover ? '<div class="av" style="width:72px;height:72px"><img src="' + esc(media(cover)) + '" alt="" onerror="this.parentNode.textContent=\'' + esc(u.displayName.slice(0, 1)) + '\'"></div>' : '<div class="av" style="width:72px;height:72px;font-size:28px">' + esc(u.displayName.slice(0, 1)) + '</div>';
+    body('<a href="#/feed">← رجوع</a><div class="card" style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">' + av + '<div style="flex:1;min-width:200px"><div style="font-size:22px;font-weight:800">' + esc(u.displayName) + '</div>' + tag('tn', ROLE_AR[u.role] || '') + '<br><small style="color:var(--muted)">' + u.followersCount + ' متابِع · ' + u.followingCount + ' بيتابع · ' + u.postsCount + ' بوست</small></div>' +
+      (u.isMe ? '<a class="btn g" href="#/profile">تعديل ملفي</a>' : (auth.role === 'admin' ? '' : '<button class="btn t" id="msg">💬 رسالة</button>') + '<button class="btn ' + (u.isFollowing ? 'g' : '') + '" id="fo">' + (u.isFollowing ? 'إلغاء المتابعة' : 'متابعة') + '</button>') + '</div>' +
+      profileExtra(u) + '<h3 style="margin:6px 0 0;color:var(--teal)">البوستات</h3>' + (l.length ? l.map(function (p) { return postCard(p, false); }).join('') : empty('مفيش بوستات.')));
     if ($('fo')) $('fo').onclick = function () { api('/social/users/' + id + '/follow', { method: u.isFollowing ? 'DELETE' : 'PUT' }).then(function () { userPage(id); }).catch(fail); };
+    if ($('msg')) $('msg').onclick = function () { act($('msg'), function () { return api('/chat/conversations', { method: 'POST', body: { userId: id } }); }).then(function (c) { location.hash = '#/chat/' + c.conversationId; }, function () { }); };
+  }).catch(errBox);
+}
+/* ---------- chat ---------- */
+var chatTimer = null;
+function chatPage(cid) {
+  if (chatTimer) { clearInterval(chatTimer); chatTimer = null; }
+  layout('chat', 'المحادثات', 'رسائل مباشرة بينك وبين الحسابات التانية');
+  api('/chat/conversations').then(function (cs) {
+    cs = cs || [];
+    var list = cs.length ? cs.map(function (c) {
+      var o = c.other || {};
+      return '<a class="cvi ' + (c.conversationId === cid ? 'on' : '') + '" href="#/chat/' + c.conversationId + '"><div class="av" style="width:38px;height:38px">' + esc((o.displayName || 'م').slice(0, 1)) + '</div><div style="flex:1;min-width:0"><b>' + esc(o.displayName || '') + '</b> <small style="color:var(--muted)">' + esc(ROLE_AR[o.role] || '') + '</small><div class="cvl">' + esc(c.lastMessageBody || '') + '</div></div>' + (c.unreadCount ? '<b class="ub">' + c.unreadCount + '</b>' : '') + '</a>';
+    }).join('') : empty('لسه مفيش محادثات. افتح ملف أي حساب واضغط "رسالة".');
+    var cur = cs.filter(function (c) { return c.conversationId === cid; })[0];
+    var pane = cid ? '<div class="card col cvp" style="gap:8px"><div style="display:flex;gap:10px;align-items:center"><b style="flex:1">' + (cur ? '<a href="#/user/' + cur.other.userId + '">' + esc(cur.other.displayName) + '</a>' : 'محادثة') + '</b></div><div id="cv_msgs" class="cvm"></div><div style="display:flex;gap:8px"><input id="cv_t" maxlength="2000" placeholder="اكتب رسالة…" style="flex:1"><button class="btn" id="cv_go">إرسال</button></div></div>' : '<div class="card empty" style="flex:1">اختار محادثة من القايمة.</div>';
+    body('<div class="chatw"><div class="card cvlist">' + list + '</div>' + pane + '</div>');
+    if (!cid) return;
+    var load = function (scroll) {
+      return api('/chat/conversations/' + cid + '/messages?page=1&pageSize=100').then(function (r) {
+        var ms = items(r).slice().sort(function (a, b) { return new Date(a.sentAt) - new Date(b.sentAt); });
+        var box = $('cv_msgs'); if (!box) return;
+        var atEnd = scroll || box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+        box.innerHTML = ms.length ? ms.map(function (m) { return '<div class="msg ' + (m.isMine ? 'me' : 'th') + '"><div style="white-space:pre-wrap">' + esc(m.body) + '</div><small>' + dt(m.sentAt) + (m.isMine && m.readAt ? ' · اتقرأت' : '') + '</small></div>'; }).join('') : empty('ابدأ المحادثة.');
+        if (atEnd) box.scrollTop = box.scrollHeight;
+        if (ms.some(function (m) { return !m.isMine && !m.readAt; })) api('/chat/conversations/' + cid + '/read', { method: 'PUT' }).catch(function () { });
+      });
+    };
+    load(true).catch(fail);
+    var send = function () { var t = val('cv_t'); if (!t) return; act($('cv_go'), function () { return api('/chat/conversations/' + cid + '/messages', { method: 'POST', body: { body: t } }); }).then(function () { $('cv_t').value = ''; return load(true); }, function () { }); };
+    $('cv_go').onclick = send; $('cv_t').onkeydown = function (e) { if (e.key === 'Enter') send(); };
+    chatTimer = setInterval(function () { if (location.hash.indexOf('#/chat/' + cid) !== 0 || !$('cv_msgs')) { clearInterval(chatTimer); chatTimer = null; return; } load(false).catch(function () { }); }, 5000);
   }).catch(errBox);
 }
 function admModeration() {
   layout('moderation', 'المجتمعات والبلاغات', 'إنشاء مجتمعات ومراجعة البلاغات');
   Promise.all([api('/social/communities'), api('/social/reports?status=open')]).then(function (r) {
     var cs = r[0] || [], rp = r[1] || [];
-    body('<div class="row"><div class="card col" style="flex:1"><h3>مجتمع جديد</h3><label class="fld">الاسم<input id="cm_n"></label><label class="fld">الوصف<textarea id="cm_d" rows="2"></textarea></label><label class="fld">القواعد<textarea id="cm_r" rows="3"></textarea></label><button class="btn" id="cm_go">إنشاء</button><small style="color:var(--muted)">الموجود: ' + (cs.map(function (c) { return esc(c.name); }).join('، ') || 'لا يوجد') + '</small></div>' +
+    body('<div class="row"><div class="card col" style="flex:1"><h3>مجتمع جديد</h3><label class="fld">الاسم<input id="cm_n"></label><label class="fld">الوصف<textarea id="cm_d" rows="2"></textarea></label><label class="fld">القواعد<textarea id="cm_r" rows="3"></textarea></label><label class="fld">مين يقدر يشوفه وينضم؟<select id="cm_a"><option value="">كل أنواع الحسابات</option><option value="disabled_user">أصحاب الهمم فقط</option><option value="volunteer">المتطوعين فقط</option><option value="association">الجمعيات فقط</option><option value="company">الشركات فقط</option><option value="shop">المحلات فقط</option></select></label><button class="btn" id="cm_go">إنشاء</button><small style="color:var(--muted)">الموجود: ' + (cs.map(function (c) { return esc(c.name) + (c.audienceRole ? ' (' + esc(ROLE_AR[c.audienceRole] || '') + ' فقط)' : ''); }).join('، ') || 'لا يوجد') + '</small></div>' +
       '<div class="card" style="flex:1.6"><h3>بلاغات مفتوحة (' + rp.length + ')</h3>' + (rp.length ? rp.map(function (x) { return '<div style="padding:10px 0;border-top:1px solid #eee"><div>' + tag('tw', x.postId ? 'بوست' : 'تعليق') + ' <b>' + esc(x.reporterName) + '</b>: ' + esc(x.reason) + '</div><div style="background:#FBF8F5;border-radius:8px;padding:8px;margin:6px 0;white-space:pre-wrap">' + esc(x.targetText) + '</div><button class="btn s" onclick="A.resRep(\'' + x.reportId + '\',true)">إخفاء المحتوى</button> <button class="btn s g" onclick="A.resRep(\'' + x.reportId + '\',false)">تجاهل</button></div>'; }).join('') : empty('مفيش بلاغات.')) + '</div></div>');
-    $('cm_go').onclick = function () { act($('cm_go'), function () { return api('/social/communities', { method: 'POST', body: { name: val('cm_n'), description: val('cm_d'), rules: val('cm_r') } }); }, 'تم الإنشاء').then(admModeration, function () { }); };
+    $('cm_go').onclick = function () { act($('cm_go'), function () { return api('/social/communities', { method: 'POST', body: { name: val('cm_n'), description: val('cm_d'), rules: val('cm_r'), audienceRole: val('cm_a') || null } }); }, 'تم الإنشاء').then(admModeration, function () { }); };
   }).catch(errBox);
 }
 A.resRep = function (id, hide) { ask('ملاحظة القرار (اختياري)', true, function (n) { api('/social/reports/' + id + '/resolve', { method: 'POST', body: { hide: hide, resolution: n } }).then(function () { toast('تم'); admModeration(); }).catch(fail); }); };
@@ -856,6 +934,7 @@ function statsPage() {
 }
 A.obSt = function (id, s) { api('/places/obstacles/' + id + '/status', { method: 'PUT', body: { status: s } }).then(function () { toast('تم'); statsPage(); }).catch(fail); };
 
+Object.keys(NAV).forEach(function (r) { if (r === 'admin') return; var ix = NAV[r].map(function (n) { return n[0]; }).indexOf('feed'); NAV[r].splice(ix + 1, 0, ['chat', 'المحادثات']); });
 /* ---------- router ---------- */
 var PAGES = {
   volunteer: { services: servicesPage, places: placesPage, sos: sosPage, inquiries: inquiriesPage, jobs: jobsPage, shops: shopsPage, feed: feedPage, communities: communitiesPage, home: volHome, verification: volVerification, interview: volInterview, availability: volAvailability, training: volTraining, open: volOpen, mine: volMine, profile: profilePage, notifications: notificationsPage, settings: settingsPage },
@@ -878,6 +957,7 @@ function route() {
   if (p === 'jobapps' && parts[1] && (auth.role === 'company' || auth.role === 'association')) return loadUnread().then(function () { jobAppsPage(parts[1]); }, function () { jobAppsPage(parts[1]); });
   if (p === 'shop' && parts[1]) return loadUnread().then(function () { shopPage(parts[1]); }, function () { shopPage(parts[1]); });
   if (p === 'post' && parts[1]) return loadUnread().then(function () { postPage(parts[1]); }, function () { postPage(parts[1]); });
+  if (p === 'chat' && auth.role !== 'admin') return loadUnread().then(function () { chatPage(parts[1] || ''); }, function () { chatPage(parts[1] || ''); });
   if (p === 'user' && parts[1]) return loadUnread().then(function () { userPage(parts[1]); }, function () { userPage(parts[1]); });
   if (p === 'request' && parts[1] && (auth.role === 'volunteer' || auth.role === 'disabled_user')) return loadUnread().then(function () { requestPage(parts[1]); }, function () { requestPage(parts[1]); });
   if (auth.role === 'admin' && p === 'vreview') return admVReview(parts[1]);
